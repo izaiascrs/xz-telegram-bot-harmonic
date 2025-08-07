@@ -39,6 +39,7 @@ let consecutiveWins = 0;
 let consecutiveLosses = 0;
 let lastContractId: number | undefined = undefined;
 let lastContractIntervalId: NodeJS.Timeout | null = null;
+let pingIntervalId: NodeJS.Timeout | null = null;
 
 let subscriptions: {
   ticks?: any;
@@ -106,10 +107,10 @@ const task = schedule('* * * * *', async () => {
     telegramManager.sendMessage(
       `🎯 Sinal identificado!\n` +
       `💰 Valor da entrada: $${amount.toFixed(2)}\n` +
-      `💰 Tipo de contrato: ${contractTypeToUse}\n` +
-      `💰 Padrão: ${lastPattern.type}\n` +
-      `💰 Direção: ${lastPattern.direction}\n` +
-      `💰 Confiança: ${lastPattern.confidence}\n`
+      `🏁 Tipo de contrato: ${contractTypeToUse}\n` +
+      `🛑 Padrão: ${lastPattern.type}\n` +
+      `🔄 Direção: ${lastPattern.direction}\n` +
+      `💡 Confiança: ${lastPattern.confidence}\n`
     );
 
     apiManager.augmentedSend("buy", {
@@ -307,6 +308,7 @@ const clearSubscriptions = async () => {
 const startBot = async () => {
   updateActivityTimestamp(); // Atualizar timestamp ao iniciar o bot
   await clearSubscriptions();
+
   
   try {
     if (!isAuthorized) await authorize();
@@ -317,6 +319,7 @@ const startBot = async () => {
     }
 
     task.start();
+    startPingInterval();
 
     telegramManager.sendMessage("🤖 Bot iniciado e conectado aos serviços Deriv");
   } catch (error) {
@@ -332,6 +335,7 @@ const stopBot = async () => {
   lastContractId = undefined;
   backTestLoaded = false;
   currentContractType = undefined;
+  stopPingInterval();
   await clearSubscriptions();
   telegramManager.sendMessage("🛑 Bot parado e desconectado dos serviços Deriv");
 };
@@ -492,6 +496,19 @@ setInterval(async () => {
   }
 }, (30_000)); // 30 segundos
 
+function startPingInterval() {
+  pingIntervalId = setInterval(() => {
+    apiManager.augmentedSend("ping",);
+  }, 30_000);
+}
+
+function stopPingInterval() {
+  if (pingIntervalId) {
+    clearInterval(pingIntervalId);
+    pingIntervalId = null;
+  }
+}
+
 // Adicionar timestamp da última atividade
 let lastActivityTimestamp = Date.now();
 
@@ -504,18 +521,21 @@ function main() {
   apiManager.connection.addEventListener("open", async () => {
     telegramManager.sendMessage("🌐 Conexão WebSocket estabelecida");
     authorize();
+    startPingInterval();
   });
 
   apiManager.connection.addEventListener("close", async () => {
     isAuthorized = false;
     await clearSubscriptions();
     telegramManager.sendMessage("⚠️ Conexão WebSocket fechada");
+    stopPingInterval();
   });
 
   apiManager.connection.addEventListener("error", async (event) => {
     console.error("Erro na conexão:", event);
     telegramManager.sendMessage("❌ Erro na conexão com o servidor Deriv");
     await clearSubscriptions();
+    stopPingInterval();
   });
 
   // Observadores do estado do bot do Telegram
